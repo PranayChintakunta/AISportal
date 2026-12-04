@@ -1,12 +1,16 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSignIn, useSignUp } from "@clerk/nextjs";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
-import { toFieldErrors, type AuthField, type AuthFieldErrors } from "@/lib/clerk-errors";
+import {
+  toFieldErrors,
+  type AuthField,
+  type AuthFieldErrors,
+} from "@/lib/clerk-errors";
 import { EMAIL_DOMAIN_ERROR, isAllowedEmail } from "@/lib/email-domains";
 
 const CARD =
@@ -29,6 +33,25 @@ function ErrorText({ id, message }: { id: string; message?: string }) {
   );
 }
 
+// The onboarding page mounts this card twice (mobile + desktop, one hidden by CSS).
+// Clerk renders its CAPTCHA into the first #clerk-captcha it finds, so only the
+// visible copy may carry that id, or the challenge lands in a hidden div.
+function CaptchaSlot() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => setVisible(el.getClientRects().length > 0);
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+
+  return <div ref={ref} id={visible ? "clerk-captcha" : undefined} />;
+}
+
 interface AuthCardProps {
   redirectUrl?: string;
 }
@@ -40,13 +63,18 @@ function AuthCardInner({ redirectUrl }: AuthCardProps) {
   const rawRedirect = redirectUrl || searchParams.get("redirect_url");
 
   // Ensure the redirect target is valid
-  const targetRedirect = rawRedirect ? decodeURIComponent(rawRedirect) : "/dashboard";
+  const targetRedirect = rawRedirect
+    ? decodeURIComponent(rawRedirect)
+    : "/dashboard";
 
   const mode = searchParams.get("mode");
-  const initialTab = mode === "login" || mode === "reset" ? "Log in" : "Sign up";
+  const initialTab =
+    mode === "login" || mode === "reset" ? "Log in" : "Sign up";
 
   const [tab, setTab] = useState<"Sign up" | "Log in">(initialTab);
-  const [view, setView] = useState<View>(mode === "reset" ? "reset-request" : "form");
+  const [view, setView] = useState<View>(
+    mode === "reset" ? "reset-request" : "form",
+  );
   const [email, setEmail] = useState(searchParams.get("email") ?? "");
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -95,7 +123,7 @@ function AuthCardInner({ redirectUrl }: AuthCardProps) {
     setView("form");
     setTab("Sign up");
     await signUp?.reset();
-  }
+  };
 
   const handleSignUpSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -113,7 +141,7 @@ function AuthCardInner({ redirectUrl }: AuthCardProps) {
     if (error) {
       console.error("signUp.password error:", error);
       setFieldErrors(
-        toFieldErrors(error, "Something went wrong. Please try again.")
+        toFieldErrors(error, "Something went wrong. Please try again."),
       );
       setSubmitting(false);
       return;
@@ -125,8 +153,8 @@ function AuthCardInner({ redirectUrl }: AuthCardProps) {
       setFieldErrors(
         toFieldErrors(
           codeError,
-          "Couldn't send a verification code. Please try again."
-        )
+          "Couldn't send a verification code. Please try again.",
+        ),
       );
       setSubmitting(false);
       return;
@@ -148,8 +176,8 @@ function AuthCardInner({ redirectUrl }: AuthCardProps) {
       setFieldErrors(
         toFieldErrors(
           error,
-          "That code didn't work; double-check it and try again."
-        )
+          "That code didn't work; double-check it and try again.",
+        ),
       );
       setSubmitting(false);
       return;
@@ -174,7 +202,7 @@ function AuthCardInner({ redirectUrl }: AuthCardProps) {
     if (error) {
       console.error("signUp.verifications.sendEmailCode error:", error);
       setFieldErrors(
-        toFieldErrors(error, "Couldn't resend code. Please try again.")
+        toFieldErrors(error, "Couldn't resend code. Please try again."),
       );
     } else {
       setNotice(`A new code was sent to ${email}`);
@@ -220,7 +248,10 @@ function AuthCardInner({ redirectUrl }: AuthCardProps) {
     if (createError) {
       console.error("signIn.create error:", createError);
       setFieldErrors(
-        toFieldErrors(createError, "We couldn't find an account with that email.")
+        toFieldErrors(
+          createError,
+          "We couldn't find an account with that email.",
+        ),
       );
       return false;
     }
@@ -229,7 +260,7 @@ function AuthCardInner({ redirectUrl }: AuthCardProps) {
     if (error) {
       console.error("signIn.resetPasswordEmailCode.sendCode error:", error);
       setFieldErrors(
-        toFieldErrors(error, "Couldn't send a reset code. Please try again.")
+        toFieldErrors(error, "Couldn't send a reset code. Please try again."),
       );
       return false;
     }
@@ -238,7 +269,7 @@ function AuthCardInner({ redirectUrl }: AuthCardProps) {
   };
 
   const handleResetRequestSubmit = async (
-    e: React.SubmitEvent<HTMLFormElement>
+    e: React.SubmitEvent<HTMLFormElement>,
   ) => {
     e.preventDefault();
     if (!signIn) return;
@@ -280,14 +311,16 @@ function AuthCardInner({ redirectUrl }: AuthCardProps) {
     setNotice("");
 
     if (!codeVerified) {
-      const { error } = await signIn.resetPasswordEmailCode.verifyCode({ code });
+      const { error } = await signIn.resetPasswordEmailCode.verifyCode({
+        code,
+      });
       if (error) {
         console.error("signIn.resetPasswordEmailCode.verifyCode error:", error);
         setFieldErrors(
           toFieldErrors(
             error,
-            "That code didn't work; double-check it and try again."
-          )
+            "That code didn't work; double-check it and try again.",
+          ),
         );
         setSubmitting(false);
         return;
@@ -300,9 +333,15 @@ function AuthCardInner({ redirectUrl }: AuthCardProps) {
       signOutOfOtherSessions: true,
     });
     if (error) {
-      console.error("signIn.resetPasswordEmailCode.submitPassword error:", error);
+      console.error(
+        "signIn.resetPasswordEmailCode.submitPassword error:",
+        error,
+      );
       setFieldErrors(
-        toFieldErrors(error, "Couldn't set that password. Please try another one.")
+        toFieldErrors(
+          error,
+          "Couldn't set that password. Please try another one.",
+        ),
       );
       setSubmitting(false);
       return;
@@ -343,7 +382,9 @@ function AuthCardInner({ redirectUrl }: AuthCardProps) {
                 clearError("code");
               }}
               aria-invalid={Boolean(fieldErrors.code)}
-              aria-describedby={fieldErrors.code ? "auth-code-error" : undefined}
+              aria-describedby={
+                fieldErrors.code ? "auth-code-error" : undefined
+              }
             />
             <ErrorText id="auth-code-error" message={fieldErrors.code} />
             <ErrorText id="auth-form-error" message={fieldErrors.form} />
@@ -364,7 +405,8 @@ function AuthCardInner({ redirectUrl }: AuthCardProps) {
             Didn&apos;t get it? Send a new code
           </button>
           <p className="text-center text-xs font-mono-alt text-helper-ink">
-            UTD applies long security filters. The code can take up to a minute to arrive in your inbox.
+            UTD applies long security filters. The code can take up to a minute
+            to arrive in your inbox.
           </p>
           <button
             type="button"
@@ -453,7 +495,9 @@ function AuthCardInner({ redirectUrl }: AuthCardProps) {
               }}
               disabled={codeVerified}
               aria-invalid={Boolean(fieldErrors.code)}
-              aria-describedby={fieldErrors.code ? "reset-code-error" : undefined}
+              aria-describedby={
+                fieldErrors.code ? "reset-code-error" : undefined
+              }
             />
             <ErrorText id="reset-code-error" message={fieldErrors.code} />
             {notice && (
@@ -483,7 +527,10 @@ function AuthCardInner({ redirectUrl }: AuthCardProps) {
                 fieldErrors.password ? "reset-password-error" : undefined
               }
             />
-            <ErrorText id="reset-password-error" message={fieldErrors.password} />
+            <ErrorText
+              id="reset-password-error"
+              message={fieldErrors.password}
+            />
             <ErrorText id="reset-form-error" message={fieldErrors.form} />
           </div>
 
@@ -502,7 +549,8 @@ function AuthCardInner({ redirectUrl }: AuthCardProps) {
             Didn&apos;t get it? Send a new code
           </button>
           <p className="text-center text-xs text-helper-ink">
-            UTD applies long security filters. The code can take up to a minute to arrive in your inbox.
+            UTD applies long security filters. The code can take up to a minute
+            to arrive in your inbox.
           </p>
           <button
             type="button"
@@ -551,7 +599,9 @@ function AuthCardInner({ redirectUrl }: AuthCardProps) {
               clearError("email");
             }}
             aria-invalid={Boolean(fieldErrors.email)}
-            aria-describedby={fieldErrors.email ? "auth-email-error" : undefined}
+            aria-describedby={
+              fieldErrors.email ? "auth-email-error" : undefined
+            }
           />
           <ErrorText id="auth-email-error" message={fieldErrors.email} />
         </div>
@@ -589,7 +639,7 @@ function AuthCardInner({ redirectUrl }: AuthCardProps) {
           )}
         </div>
 
-        <div id="clerk-captcha" />
+        <CaptchaSlot />
 
         <Button variant="auth" block type="submit" disabled={submitting}>
           {submitting ? "…" : isSignUp ? "Create Account" : "Log In"}
