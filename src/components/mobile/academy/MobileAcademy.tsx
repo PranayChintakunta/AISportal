@@ -77,6 +77,7 @@ export function MobileAcademy({ workshops, resources, featuredLesson, featuredWo
           initiallyCompleted={safeFeaturedLesson.completed}
           quizPanel={featuredWorkshop ? <WorkshopQuizPanel workshop={featuredWorkshop} /> : undefined}
         />
+      */}
       </section>
 
       {/* Course Sequence */}
