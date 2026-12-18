@@ -2,8 +2,6 @@ import Image from "next/image";
 import { MobileScreen } from "@/components/mobile/ui/MobileScreen";
 import { BottomNav } from "@/components/mobile/ui/BottomNav";
 import { Footer } from "@/components/footer";
-import { VideoNotesPanel } from "@/components/academy/video-notes-panel";
-import { WorkshopQuizPanel } from "@/components/academy/workshop-quiz-panel";
 import { CourseSequence } from "@/components/academy/course-sequence";
 import type { AcademyWorkshopSummary, AcademyWorkshopDetail, AcademyResource } from "@/lib/academy-content";
 import { AcademyGradientBackground } from "@/components/academy/gradient-background";
@@ -14,18 +12,9 @@ type MobileAcademyProps = {
   workshops: AcademyWorkshopSummary[];
   resources: AcademyResource[];
   featuredWorkshop?: AcademyWorkshopDetail;
-  featuredLesson?: {
-    title: string;
-    videoUrl: string | null;
-    workshopId?: string;
-    userId?: string;
-    completed?: boolean;
-  };
 };
 
-export function MobileAcademy({ workshops, resources, featuredLesson, featuredWorkshop }: MobileAcademyProps) {
-  const safeFeaturedLesson = featuredLesson ?? { title: "Featured workshop", videoUrl: null };
-
+export function MobileAcademy({ workshops, resources, featuredWorkshop }: MobileAcademyProps) {
   return (
     <MobileScreen>
       <AcademyGradientBackground/>
@@ -60,24 +49,13 @@ export function MobileAcademy({ workshops, resources, featuredLesson, featuredWo
             Featured Workshop
           </h2>
         </div>
-        {featuredLesson ? (
-            <FeaturedWorkshop workshop={featuredLesson} />
+        {featuredWorkshop ? (
+            <FeaturedWorkshop workshop={featuredWorkshop} />
           ) : (
             <p className="rounded-[20px] border border-dashed border-white/20 p-[24px] text-center style-body-text text-white/60">
               No workshops have been published yet.
             </p>
           )}
-        {/* <VideoNotesPanel
-          key={safeFeaturedLesson.workshopId ?? "featured-lesson-3"}
-          title={safeFeaturedLesson.title}
-          videoUrl={safeFeaturedLesson.videoUrl}
-          notesKey="featured-lesson-3"
-          workshopId={safeFeaturedLesson.workshopId}
-          userId={safeFeaturedLesson.userId}
-          initiallyCompleted={safeFeaturedLesson.completed}
-          quizPanel={featuredWorkshop ? <WorkshopQuizPanel workshop={featuredWorkshop} /> : undefined}
-        />
-      */}
       </section>
 
       {/* Course Sequence */}
