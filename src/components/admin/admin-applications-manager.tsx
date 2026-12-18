@@ -9,6 +9,9 @@ import { ApplicationStatus, MembershipType, ProgramType, UserRole } from "@prism
 import { chicagoInputToUtc, formatChicagoDisplayDate, formatChicagoDateTimeInput } from "@/lib/timezone";
 import { normalizeUrl } from "@/lib/url";
 import { manageApplicationArchive } from "@/app/admin/applications/archive-actions";
+import { APPLICATION_TYPE_OPTIONS, QuestionBuilder, cleanQuestions, type BuilderQuestion } from "@/components/admin/question-builder";
+import { getQuestionAnswer, parseApplicationQuestions, type ApplicationQuestion } from "@/lib/application-questions";
+import { applicationQuestionsSchema } from "@/lib/admin/application-question-editing";
 
 export function ExportCustomizerModal({
   application,
@@ -41,7 +44,7 @@ export function ExportCustomizerModal({
     { id: "submission.submittedAt", label: "Submission Date" },
   ];
 
-  const dynamicQuestions = (application.questionsJson as Array<{ id: string; label: string }>) || [];
+  const dynamicQuestions = parseApplicationQuestions(application.questionsJson);
 
   const allAvailableFields = [
     ...systemFields,
@@ -121,13 +124,7 @@ export function ExportCustomizerModal({
 
 type Status = ApplicationStatus;
 
-type Question = {
-  id: string;
-  label: string;
-  type: string;
-  required: boolean;
-  options: string[];
-};
+type Question = ApplicationQuestion;
 
 type Summary = {
   id: string;
@@ -142,6 +139,7 @@ type Summary = {
   decisionDate: string | null;
   visibleToUsers: boolean;
   isArchived: boolean;
+  updatedAt: string;
   submissionCount: number;
   acceptedCount: number;
   inReviewCount: number;
@@ -291,6 +289,7 @@ export function AdminApplicationsManager({
 
   const [isEditingApp, setIsEditingApp] = useState(false);
   const [editForm, setEditForm] = useState<Partial<Summary>>({});
+  const [editQuestions, setEditQuestions] = useState<BuilderQuestion[]>([]);
   const [editOpenAt, setEditOpenAt] = useState("");
   const [editCloseAt, setEditCloseAt] = useState("");
   const [editDecisionDate, setEditDecisionDate] = useState("");
@@ -407,6 +406,7 @@ export function AdminApplicationsManager({
     setError(null);
     setDetail(payload.application);
     setEditForm(payload.application);
+    setEditQuestions(parseApplicationQuestions(payload.application.questions));
     setEditOpenAt(formatChicagoDateTimeInput(payload.application.openAt));
     setEditCloseAt(formatChicagoDateTimeInput(payload.application.closeAt));
     setEditDecisionDate(formatChicagoDateTimeInput(payload.application.decisionDate));
@@ -487,7 +487,10 @@ export function AdminApplicationsManager({
   ) => {
     if (targetProject === "all") return true;
 
-    const payload = (submission.formPayloadJson ?? {}) as Record<string, unknown>;
+    const questions = parseApplicationQuestions(detail?.questions);
+    const answers = questions.length
+      ? questions.map((question) => [question.label, getQuestionAnswer(submission.formPayloadJson, question)] as const)
+      : Object.entries(submission.formPayloadJson ?? {});
 
     const normalize = (str: string) => str.trim().toLowerCase();
     const targetNorm = normalize(targetProject);
@@ -499,7 +502,7 @@ export function AdminApplicationsManager({
         rankNum === 3 ? ["third choice", "3rd choice", "preference 3", "choice 3"] :
         ["fourth choice", "4th choice", "preference 4", "choice 4"];
 
-      for (const [key, val] of Object.entries(payload)) {
+      for (const [key, val] of answers) {
         if (typeof val !== "string" && !Array.isArray(val)) continue;
 
         const keyLower = key.toLowerCase();
@@ -666,6 +669,14 @@ export function AdminApplicationsManager({
       return;
     }
 
+    const questionValidation = applicationQuestionsSchema.safeParse(cleanQuestions(editQuestions));
+    if (!questionValidation.success) {
+      setError(`Check application questions: ${questionValidation.error.issues[0].message}`);
+      setSaving(false);
+      setShowSaveModal(false);
+      return;
+    }
+
     try {
       const roles = editRolesInput
         .split("\n")
@@ -684,6 +695,8 @@ export function AdminApplicationsManager({
 
       const payload = {
         ...editForm,
+        questions: questionValidation.data,
+        questionsUpdatedAt: detail.updatedAt,
         roles,
         eligibility,
         link,
@@ -700,7 +713,7 @@ export function AdminApplicationsManager({
 
       if (!response.ok) {
         const errPayload = await response.json().catch(() => ({}));
-        throw new Error(errPayload.message || "Failed to update application details.");
+        throw new Error(errPayload.error?.message || "Failed to update application details.");
       }
 
       await Promise.all([loadDetail(detail.id), loadApplications()]);
@@ -708,6 +721,7 @@ export function AdminApplicationsManager({
       setShowSaveModal(false);
     } catch (caught) {
       setError((caught as Error).message);
+      setShowSaveModal(false);
     } finally {
       setSaving(false);
     }
@@ -828,18 +842,6 @@ export function AdminApplicationsManager({
     if (!selectedSubmission) return [];
     const payload = (selectedSubmission.formPayloadJson ?? {}) as Record<string, unknown>;
 
-    const getValueFromPayload = (id: string, label: string): unknown => {
-      if (payload[id] !== undefined) return payload[id];
-      if (payload[label] !== undefined) return payload[label];
-
-      const cleanLabel = label.trim();
-      const matchedKey = Object.keys(payload).find(
-        (key) => key.trim() === cleanLabel
-      );
-
-      return matchedKey ? payload[matchedKey] : undefined;
-    };
-
     const processAnswer = (val: unknown, type?: string) => {
       if (val && typeof val === "object" && !Array.isArray(val)) {
         const obj = val as Record<string, unknown>;
@@ -890,7 +892,7 @@ export function AdminApplicationsManager({
         index: idx + 1,
         question: q.label,
         type: q.type,
-        answer: processAnswer(getValueFromPayload(q.id, q.label), q.type),
+        answer: processAnswer(getQuestionAnswer(payload, q), q.type),
       }));
     }
 
@@ -1582,6 +1584,22 @@ export function AdminApplicationsManager({
                           onChange={(e) => setEditDecisionDate(e.target.value)}
                         />
                       </div>
+                    </div>
+
+                    <div className="flex min-w-0 flex-col gap-3 border-t border-border-soft pt-4">
+                      <h4 className="font-semibold text-ink">Application Questions</h4>
+                      <p className="style-caption text-ink-muted">
+                        Edit wording to keep answers connected. Use Replace for a different question.
+                      </p>
+                      <fieldset disabled={saving} className="min-w-0">
+                        <QuestionBuilder
+                          questions={editQuestions}
+                          onChange={setEditQuestions}
+                          typeOptions={APPLICATION_TYPE_OPTIONS}
+                          allowEmpty
+                          allowReplace
+                        />
+                      </fieldset>
                     </div>
 
                     <div className="flex items-center gap-3 border-t border-border-soft pt-4">

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getApplicationReviewer } from "@/lib/admin-app-auth";
 import { canManageApplications, canReviewProgramType } from "@/lib/roles";
+import { getQuestionAnswer, parseApplicationQuestions } from "@/lib/application-questions";
 
 export async function GET(
   req: NextRequest,
@@ -40,7 +41,7 @@ export async function GET(
     return new NextResponse("Application not found", { status: 404 });
   }
 
-  const dynamicQuestions = (appData.questionsJson as Array<{ id: string; label: string; type?: string }>) || [];
+  const dynamicQuestions = parseApplicationQuestions(appData.questionsJson);
 
   const csvHeaders = selectedFields.map((fieldKey) => {
     if (fieldKey.startsWith("q_")) {
@@ -81,19 +82,7 @@ export async function GET(
         const qId = fieldKey.replace(/^q_/, "");
         const questionObj = dynamicQuestions.find((q) => q.id === qId);
 
-        if (payload[qId] !== undefined) {
-          rawVal = payload[qId];
-        } else if (questionObj && payload[questionObj.label] !== undefined) {
-          rawVal = payload[questionObj.label];
-        } else if (questionObj) {
-          const cleanLabel = questionObj.label.trim();
-          const matchedKey = Object.keys(payload).find(
-            (key) => key.trim() === cleanLabel
-          );
-          rawVal = matchedKey ? payload[matchedKey] : (payload[fieldKey] ?? "");
-        } else {
-          rawVal = payload[fieldKey] ?? "";
-        }
+        rawVal = questionObj ? getQuestionAnswer(payload, questionObj) ?? "" : payload[qId] ?? payload[fieldKey] ?? "";
       }
 
       let strVal = "";

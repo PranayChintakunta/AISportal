@@ -21,6 +21,15 @@ function loadModule<T = Record<string, unknown>>(path: string, dependencies: Rec
 type Handlers = Record<string, (request?: Request, context?: { params: Promise<{ id: string }> }) => Promise<Response>>;
 
 const roles = loadModule("../roles.ts");
+const applicationForm = loadModule("../application-form.ts", {
+  "@/lib/data": loadModule("../data.ts"),
+  "@/lib/email-domains": loadModule("../email-domains.ts"),
+});
+const applicationQuestions = loadModule("../application-questions.ts", { "@/lib/application-form": applicationForm });
+const questionEditing = loadModule("./application-question-editing.ts", {
+  zod: { z }, "@/lib/data": loadModule("../data.ts"),
+  "@/lib/application-form": applicationForm, "@/lib/application-questions": applicationQuestions,
+});
 const apiError = {
   createErrorResponse: (message: string, code: string, status: number) => Response.json({ error: { message, code } }, { status }),
 };
@@ -116,7 +125,9 @@ function publicDependencies() {
       "@/lib/api-error": apiError,
       "@clerk/nextjs/server": { auth: async () => ({ userId: "clerk-user" }) },
       "@prisma/client": { ProgramType: {}, Prisma: {}, ApplicationStatus: {} },
-      "@/lib/application-form": {},
+      "@/lib/application-form": applicationForm,
+      "@/lib/application-questions": applicationQuestions,
+      "@/lib/admin/application-question-editing": questionEditing,
       "@/lib/emails/submit-application": {},
       "@/lib/auth": { getAuthenticatedUser: async () => ({ id: "user" }) },
       "@/lib/r2": { putObjectToR2: () => assert.fail("Archived applications cannot accept uploads") },

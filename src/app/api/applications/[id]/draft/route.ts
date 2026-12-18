@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { createErrorResponse } from "@/lib/api-error";
 import { prisma } from "@/lib/prisma";
+import { parseApplicationQuestions, questionAnswersForStorage } from "@/lib/application-questions";
 
 async function getCurrentUser() {
   const session = await auth();
@@ -102,7 +103,7 @@ export async function PUT(
   const [application, existingSubmission] = await Promise.all([
     prisma.programApplication.findUnique({
       where: { id, isArchived: false },
-      select: { openAt: true, closeAt: true },
+      select: { openAt: true, closeAt: true, questionsJson: true },
     }),
     prisma.applicationSubmission.findFirst({
       where: { applicationId: id, userId: currentUser.userId },
@@ -125,7 +126,7 @@ export async function PUT(
   const normalizedFormPayloadJson =
     formPayloadJson === null
       ? Prisma.JsonNull
-      : (formPayloadJson as Prisma.InputJsonValue);
+      : (questionAnswersForStorage(formPayloadJson, parseApplicationQuestions(application.questionsJson)) as Prisma.InputJsonValue);
 
   const draft = await prisma.applicationDraft.upsert({
     where: {
